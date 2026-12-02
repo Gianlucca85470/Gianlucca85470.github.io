@@ -245,11 +245,12 @@ def main():
     ir = reverb_ir(2.2, 0.55, seed_=7)
     wet_src = bells.x * 0.5 + keys_b.x * 0.25 + sleighs.x * 0.15
     wet = np.stack([signal.fftconvolve(wet_src[c], ir[c])[: wet_src.shape[1]] for c in range(2)])
-    bed = (bells.x * 0.9 + keys_b.x * 1.0 * pump + pad_b.x * 0.22 * pump + bass_b.x * 0.9
-           + drums.x * 0.75 + sleighs.x * 1.6 + wet * 0.32)
+    air = np.stack([filt(ch, "highpass", 3500) for ch in bells.x])   # a touch of sparkle on the bells
+    bed = (bells.x * 0.9 + air * 0.45 + keys_b.x * 1.0 * pump + pad_b.x * 0.18 * pump + bass_b.x * 0.85
+           + drums.x * 0.75 + sleighs.x * 2.3 + wet * 0.32)
     bed = np.stack([filt(ch, "highpass", 30) for ch in bed])[:, :N]
-    parts = {"bells": bells.x * 0.9, "keys": keys_b.x * 1.0, "pad": pad_b.x * 0.22, "bass": bass_b.x * 0.9,
-             "drums": drums.x * 0.75, "sleigh": sleighs.x * 1.6, "reverb": wet * 0.32}
+    parts = {"bells": bells.x * 0.9, "keys": keys_b.x * 1.0, "pad": pad_b.x * 0.18, "bass": bass_b.x * 0.85,
+             "drums": drums.x * 0.75, "sleigh": sleighs.x * 2.3, "reverb": wet * 0.32}
     ref = np.sqrt(np.mean(bed ** 2)) + 1e-12
     print("stem rms vs mix (dB):", ", ".join(f"{k} {20 * np.log10(np.sqrt(np.mean(v[:, :N] ** 2)) / ref + 1e-12):+.1f}"
                                          for k, v in parts.items()))

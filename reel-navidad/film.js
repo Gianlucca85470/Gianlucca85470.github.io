@@ -26,6 +26,8 @@ const SP = {
   end: { stiffness: 300, damping: 22 },      // end card letters: settle fast so the card holds still
 };
 const sp = (t, cfg) => M.spring(t, cfg);
+// same spring, locked to exactly 1 after `snap` s (tail < 0.3 px): the end card is pixel-still, not just still-looking
+const spS = (t, cfg, snap) => (t >= snap ? 1 : M.spring(t, cfg));
 const scrollK = (t, t0) => sp(t - (t0 - LEAD), SP.scroll);
 function keysSec(t, keys, cfg) {   // chained spring steps (superposed, interruptible)
   let v = keys[0][1];
@@ -40,11 +42,11 @@ function keysSec(t, keys, cfg) {   // chained spring steps (superposed, interrup
 // Every accent: [beat, label, sfx, opts]. sfx.mjs voices them on these exact beats.
 const HITS = [
   [6, 'corte: luces fuera, pregunta', 'pop', { pitch: 640, to: 300, len: 0.16, gain: 0.55 }],
-  [10, 'scroll a 4 piezas', 'whoosh', { len: 0.42, from: 280, to: 2200, pan: -0.15 }],
-  [14, 'scroll + contador 4->1', 'whoosh', { len: 0.42, from: 340, to: 2600, pan: 0.15 }],
-  [20, 'scroll + contador 2', 'whoosh', { len: 0.42, from: 300, to: 2300, pan: -0.15 }],
-  [26, 'scroll + contador 3 + flyer', 'whoosh', { len: 0.42, from: 340, to: 2600, pan: 0.15 }],
-  [30, 'scroll + contador 4', 'whoosh', { len: 0.42, from: 300, to: 2300, pan: -0.15 }],
+  [10, 'scroll a 4 piezas', 'whoosh', { gain: 0.85, len: 0.42, from: 280, to: 2200, pan: -0.15 }],
+  [14, 'scroll + contador 4->1', 'whoosh', { gain: 0.85, len: 0.42, from: 340, to: 2600, pan: 0.15 }],
+  [20, 'scroll + contador 2', 'whoosh', { gain: 0.85, len: 0.42, from: 300, to: 2300, pan: -0.15 }],
+  [26, 'scroll + contador 3 + flyer', 'whoosh', { gain: 0.85, len: 0.42, from: 340, to: 2600, pan: 0.15 }],
+  [30, 'scroll + contador 4', 'whoosh', { gain: 0.85, len: 0.42, from: 300, to: 2300, pan: -0.15 }],
   [34, 'cierre: punto -> boton', 'pop', { pitch: 540, to: 270, len: 0.18, gain: 0.55 }],
 ];
 
@@ -54,7 +56,7 @@ const COPY = {
   s2: ['¿Y su', 'Instagram?'],
   items: [
     ['piezas para', 'actualizar', 'antes del 24'],          // with the counter's "4" (S3)
-    ['Logo con detalle', 'navideño'],                       // 1.
+    ['Logo con', 'detalle', 'navideño'],                    // 1.
     ['Catálogo de', 'temporada'],                           // 2.
     ['Flyers de productos', 'para regalo'],                 // 3.
     ['Estados con su', 'horario de', 'diciembre'],          // 4.
@@ -85,7 +87,7 @@ function block(ctx, key, lines, size, weight, lineH) {
 // Letters rise out of their own line (clipped to the line box: a reveal, never a fade), staggered,
 // each on a spring with overshoot and a small tilt that straightens as it lands.
 function drawRise(ctx, B, x, base0, t, t0, o = {}) {
-  const { stagger = 0.024, D = B.size * 1.25, color = C.ink, cfg = SP.letter, tilt = 0.12 } = o;
+  const { stagger = 0.024, D = B.size * 1.25, color = C.ink, cfg = SP.letter, tilt = 0.12, snap = Infinity, lineGap = 0 } = o;
   for (let li = 0; li < B.lines.length; li++) {
     const base = base0 + li * B.lineH;
     ctx.save();
@@ -94,7 +96,7 @@ function drawRise(ctx, B, x, base0, t, t0, o = {}) {
     ctx.clip();
     for (const g of B.glyphs) {
       if (g.line !== li) continue;
-      const k = sp(t - (t0 + g.idx * stagger), cfg);
+      const k = spS(t - (t0 + g.idx * stagger + li * lineGap), cfg, snap);
       if (k <= 0) continue;
       glyph(ctx, g.ch, x + g.cx, base + (1 - k) * D, B.f, color, 1, 1, (1 - k) * tilt);
     }
@@ -200,19 +202,22 @@ function drawLights(ctx, t) {
 const S1 = { size: 112, lineH: 122, base: 880 };
 const S2 = { size: 142, lineH: 150, base: 820 };
 const CNT = { size: 400, base: 588, pitch: 390 };            // counter: digits' cap top at ~300
-const ITEM = { size: 96, lineH: 106, base: 720, small: 86, smallLineH: 96, smallBase: 713 };   // text under the counter
+const ITEM = { size: 108, lineH: 116, base: 735, small: 86, smallLineH: 96, smallBase: 713 };   // text under the counter
 // item clip top; scroll distances: the next item waits right below (feed), the old one is flicked out
 const FEED = { top: 600, P1: 1240, Pin: 520, Pout: 950 };
 const CARD = { x: 72, y: 870, h: 620, pad: 14, r: 34, D: 640 };   // flyer card (scene 6)
-const END = { size: 100, lineH: 110, base: 450, btnY: 870, btnH: 112, btnText: 48, handleBase: 1082,
+const END = { size: 100, lineH: 110, base: 500, btnY: 920, btnH: 124, btnText: 54, handleBase: 1138,
   logoW: 320 };
 
 // item i is on screen from START[i] to START[i+1]
 const START = [T.s3, T.s4, T.s5, T.s6, T.s7, T.s8];
 
-// counter value: 4 (S3) rolls back to 1, then counts 2, 3, 4, then 5 = empty slot (exits up)
-const counterV = (t) => keysSec(t, [[0, 4], [T.s4 - LEAD, 1], [T.s5 - LEAD, 2], [T.s6 - LEAD, 3], [T.s7 - LEAD, 4],
-  [T.s8 - LEAD, 5]], SP.roll);
+// counter wheel 1-2-3-4, always rolling up one step (like the feed): 4 (S3) -> 1, 2, 3, 4; then the last
+// step has no face (d = 9): the digit leaves and its full stop becomes the button
+const FACE = (d) => ((((d - 1) % 4) + 4) % 4) + 1;
+const LAST = 8;   // wheel index of the final "4"
+const counterV = (t) => keysSec(t, [[0, 4], [T.s4 - LEAD, 5], [T.s5 - LEAD, 6], [T.s6 - LEAD, 7], [T.s7 - LEAD, 8],
+  [T.s8 - LEAD, 9]], SP.roll);
 
 // feed offset of the counter + items block during the S2 -> S3 scroll (everything enters from below)
 const feedIn = (t) => FEED.P1 * (1 - scrollK(t, T.s3));
@@ -235,8 +240,8 @@ function scene1(ctx, t) {
   drawLights(ctx, t);
   const B = block(ctx, 's1', COPY.s1, S1.size, 700, S1.lineH);
   ctx.save();
-  clipRect(ctx, SAFE.x - 4, SAFE.y, SAFE.r - SAFE.x + 8, SAFE.b - SAFE.y);
-  drawRise(ctx, B, SAFE.x, S1.base, t, -0.3, { stagger: 0.026 });
+  clipRect(ctx, SAFE.x, SAFE.y, SAFE.r - SAFE.x, SAFE.b - SAFE.y);
+  drawRise(ctx, B, SAFE.x, S1.base, t, -0.3, { stagger: 0.026, lineGap: 0.06 });
   ctx.restore();
 }
 
@@ -263,16 +268,17 @@ function counter(ctx, t) {
   const wTop = Math.max(SAFE.y, base - CNT.size * 0.86);
   clipRect(ctx, 0, wTop, W, base + 8 - wTop);
   for (let d = Math.floor(v) - 1; d <= Math.ceil(v) + 1; d++) {
-    if (d < 1 || d > 4) continue;   // 1..4 are the only faces on this wheel; 5 is blank (the exit)
+    if (d < 4 || d > LAST) continue;
+    const face = FACE(d);
     const dy = (d - v) * CNT.pitch;
     if (Math.abs(dy) >= CNT.pitch) continue;
-    glyph(ctx, String(d), SAFE.x + digitW(ctx, d) / 2, base + dy + rise, f, C.accent);
+    glyph(ctx, String(face), SAFE.x + digitW(ctx, face) / 2, base + dy + rise, f, C.accent);
   }
   ctx.restore();
   // the full stop: rises in with "1." and later leaves to become the button (scene 8)
   if (t >= T.s4 - LEAD && t < T.s8 - LEAD) {
-    const vi = clamp(v, 1, 4), lo = Math.floor(vi), hi = Math.min(4, lo + 1);
-    const adv = lerp(digitW(ctx, lo), digitW(ctx, hi), vi - lo);
+    const lo = Math.floor(v);
+    const adv = lerp(digitW(ctx, FACE(lo)), digitW(ctx, FACE(Math.min(LAST, lo + 1))), v - lo);
     const k = sp(t - (T.s4 + 0.12), SP.letter);
     ctx.save();
     clipRect(ctx, 0, base - CNT.size * 0.86, W, CNT.size * 0.86 + 8);
@@ -333,7 +339,7 @@ function endCard(ctx, t, IMG) {
   const f = font(CNT.size, 700, FAM);
   const fb = font(END.btnText, 600, FAM);
   const btnL = layout(ctx, COPY.button, fb);
-  const padX = 46;
+  const padX = 42;   // 54 px label + padding = 855 px: ends at x 927, inside 930
   const btnW = btnL.width + padX * 2, btnH = END.btnH;
   const btnCY = END.btnY + btnH / 2;
 
@@ -343,11 +349,11 @@ function endCard(ctx, t, IMG) {
   const sx = SAFE.x + digitW(ctx, 4) + digitW(ctx, '.') / 2 + D.dx, sy = CNT.base + D.cy;
   const tx = SAFE.x + btnH / 2, ty = btnCY;
   // the digit rolls out on the beat; the dot waits a beat-fraction for the text to clear, then drops
-  const m = sp(t - (T.s8 + 0.06), SP.move);
-  const mx = sp(t - (T.s8 + 0.04), { stiffness: 190, damping: 21 });   // x leads, y follows: a slight arc
+  const m = spS(t - (T.s8 + 0.06), SP.move, 0.8);
+  const mx = spS(t - (T.s8 + 0.04), { stiffness: 190, damping: 21 }, 0.8);   // x leads, y follows: a slight arc
   const cx = lerp(sx, tx, mx), cy = lerp(sy, ty, m);
-  const g = sp(t - (T.s8 + 0.24), SP.grow);              // diameter -> button height
-  const e = sp(t - (T.s8 + 0.34), { stiffness: 150, damping: 17 });  // stretch to full width
+  const g = spS(t - (T.s8 + 0.24), SP.grow, 0.6);        // diameter -> button height
+  const e = spS(t - (T.s8 + 0.34), { stiffness: 190, damping: 20 }, 0.8);  // stretch to full width
   const h = lerp(dotR * 2, btnH, g);
   const w = lerp(h, btnW, e);
   const x0 = cx - h / 2;
@@ -361,21 +367,21 @@ function endCard(ctx, t, IMG) {
     rrect(ctx, x0, cy - h / 2, w, h, h / 2);
     ctx.clip();
     const B = block(ctx, 'btn', [COPY.button], END.btnText, 600, 60);
-    drawRise(ctx, B, x0 + padX, btnCY + END.btnText * 0.36, t, T.s8 + 0.44, { stagger: 0.012, D: 70, color: C.bg, cfg: SP.end, tilt: 0.08 });
+    drawRise(ctx, B, x0 + padX, btnCY + END.btnText * 0.36, t, T.s8 + 0.44, { stagger: 0.01, D: 70, color: C.bg, cfg: SP.end, tilt: 0.08, snap: 0.55 });
     ctx.restore();
   }
 
   // headline
   const HB = block(ctx, 's8', COPY.s8, END.size, 600, END.lineH);
-  drawRise(ctx, HB, SAFE.x, END.base, t, T.s8 - 0.08, { stagger: 0.016, cfg: SP.end });
+  drawRise(ctx, HB, SAFE.x, END.base, t, T.s8 - 0.08, { stagger: 0.014, cfg: SP.end, snap: 0.55 });
   // handle
-  const hb = block(ctx, 'handle', [COPY.handle], 48, 500, 60);
-  drawRise(ctx, hb, SAFE.x, END.handleBase, t, T.s8 + 0.7, { stagger: 0.02, color: C.sub, cfg: SP.end, D: 70 });
+  const hb = block(ctx, 'handle', [COPY.handle], 56, 500, 66);
+  drawRise(ctx, hb, SAFE.x, END.handleBase, t, T.s8 + 0.55, { stagger: 0.012, color: C.sub, cfg: SP.end, D: 70, snap: 0.55 });
   // logo: real file, untouched (no stretch, no effect), rises from behind its own baseline
   if (IMG.logo) {
     const lw = END.logoW, lh = lw * (IMG.logo.height / IMG.logo.width);
     const ly = SAFE.b - lh;
-    const k = sp(t - (T.s8 + 0.8), SP.end);
+    const k = spS(t - (T.s8 + 0.65), SP.end, 0.55);
     ctx.save();
     clipRect(ctx, 0, ly - 30, W, lh + 30);
     ctx.drawImage(IMG.logo, SAFE.x, ly + (1 - k) * (lh + 10), lw, lh);
@@ -397,7 +403,7 @@ M.film({
     M.fill(ctx, C.bg);
     if (t < T.s2) { scene1(ctx, t); return; }
     ctx.save();
-    clipRect(ctx, SAFE.x - 6, SAFE.y, SAFE.r - SAFE.x + 12, SAFE.b - SAFE.y);   // text safe area
+    clipRect(ctx, SAFE.x, SAFE.y, SAFE.r - SAFE.x, SAFE.b - SAFE.y);   // text safe area, exact
     if (t < T.s3 + 0.9) scene2(ctx, t);
     for (let i = 0; i < 5; i++) item(ctx, t, i, IMG);
     if (t < T.s8 + 0.6) counter(ctx, t);
