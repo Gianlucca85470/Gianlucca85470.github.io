@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Reel Navidad Look Studio</title>
+<style>
+  /* Una sola familia: Poppins (@fontsource/poppins 5.3.0, subset latin). 700/600 títulos, 500/400 el resto. */
+  @font-face { font-family: Poppins; src: url(fonts/poppins-400.woff2) format('woff2'); font-weight: 400; }
+  @font-face { font-family: Poppins; src: url(fonts/poppins-500.woff2) format('woff2'); font-weight: 500; }
+  @font-face { font-family: Poppins; src: url(fonts/poppins-600.woff2) format('woff2'); font-weight: 600; }
+  @font-face { font-family: Poppins; src: url(fonts/poppins-700.woff2) format('woff2'); font-weight: 700; }
+  html, body { margin: 0; height: 100%; background: #0C0B10; overflow: hidden; }
+  body { display: grid; place-items: center; }
+  canvas { display: block; max-width: 100vw; max-height: 100vh; width: auto; height: auto; }
+  #hud { position: fixed; left: 12px; bottom: 10px; font: 12px/1 ui-monospace, monospace; color: #888; }
+  .render #hud { display: none; }
+</style>
+</head>
+<body>
+<canvas id="film"></canvas>
+<div id="hud">espacio: play/pausa · ←/→: cuadro · clic: buscar</div>
+<script type="module" src="film.js"></script>
+</body>
+</html>
